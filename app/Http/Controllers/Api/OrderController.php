@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MedicationSearchRequest;
+use App\Http\Resources\OrderDetailResource;
 use App\Http\Resources\OrderSearchResource;
+use App\Models\Order;
 use App\Services\OrderSearchService;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -31,5 +33,15 @@ class OrderController extends Controller
                     'end_date' => $filters['end_date'],
                 ],
             ]);
+    }
+
+    public function show(Order $order): OrderDetailResource
+    {
+        $order->load([
+            'customer',
+            'items.medication',
+        ]);
+
+        return new OrderDetailResource($order);
     }
 }
