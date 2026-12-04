@@ -1,1 +1,263 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 
+import { useAuth } from '../composables/useAuth';
+import { useOrderSearch } from '../composables/useOrderSearch';
+
+import SearchFilters from '../components/orders/SearchFilters.vue';
+import SearchSummary from '../components/orders/SearchSummary.vue';
+import OrdersTable from '../components/orders/OrdersTable.vue';
+import OrdersPagination from '../components/orders/OrdersPagination.vue';
+
+const router = useRouter();
+
+const { user, logout } = useAuth();
+
+const {
+    orders,
+    pagination,
+    appliedFilters,
+    loading,
+    hasSearched,
+    errorMessage,
+    errorStatus,
+    search,
+    goToPage,
+    reset,
+} = useOrderSearch();
+
+const logoutLoading = ref(false);
+const logoutError = ref('');
+
+watch(errorStatus, (status) => {
+    if (status === 401) {
+        void router.replace({ name: 'login' });
+    }
+});
+
+async function handleLogout(): Promise<void> {
+    if (logoutLoading.value) {
+        return;
+    }
+
+    logoutLoading.value = true;
+    logoutError.value = '';
+
+    try {
+        await logout();
+
+        await router.replace({ name: 'login' });
+    } catch {
+        logoutError.value =
+            'Unable to sign out. Please try again.';
+    } finally {
+        logoutLoading.value = false;
+    }
+}
+</script>
+
+<template>
+    <div class="min-h-screen bg-slate-100 text-slate-900">
+
+        <!-- Application header -->
+        <header class="bg-[#16324F] text-white shadow-sm">
+            <div
+                class="mx-auto flex max-w-7xl flex-wrap
+                items-center justify-between gap-4 px-6 py-4"
+            >
+                <div class="flex items-center gap-3">
+                    <div
+                        class="flex h-10 w-10 items-center
+                        justify-center rounded-lg
+                        bg-white/10 font-bold"
+                    >
+                        LF
+                    </div>
+
+                    <div>
+                        <h1 class="text-lg font-semibold">
+                            Pharmacovigilance
+                        </h1>
+
+                        <p class="text-xs text-slate-300">
+                            LifeFile
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-4">
+                    <span class="text-sm text-slate-200">
+                        {{ user?.name }}
+                    </span>
+
+                    <button
+                        type="button"
+                        :disabled="logoutLoading"
+                        class="rounded-lg border border-white/30
+                        px-4 py-2 text-sm hover:bg-white/10
+                        disabled:opacity-50"
+                        @click="handleLogout"
+                    >
+                        {{
+                            logoutLoading
+                                ? 'Signing out...'
+                                : 'Sign out'
+                        }}
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main content -->
+        <main class="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+
+            <div
+                v-if="logoutError"
+                role="alert"
+                class="rounded-lg border border-red-200
+                bg-red-50 p-4 text-sm text-red-700"
+            >
+                {{ logoutError }}
+            </div>
+
+            <!-- Page heading -->
+            <div>
+                <p class="mb-2 text-xs text-slate-500">
+                    Pharmacovigilance / Medication Search
+                </p>
+
+                <h2 class="text-3xl font-bold tracking-tight">
+                    Medication Safety Alerts
+                </h2>
+
+                <p class="mt-2 text-sm text-slate-500">
+                    Identify affected medication orders and notify customers.
+                </p>
+            </div>
+
+            <!-- Search form -->
+            <SearchFilters
+                :loading="loading"
+                @search="search"
+                @reset="reset"
+            />
+
+            <!-- Loading state -->
+            <section
+                v-if="loading"
+                role="status"
+                class="rounded-xl border border-slate-200
+                bg-white px-6 py-16 text-center shadow-sm"
+            >
+                <div
+                    class="mx-auto mb-4 h-9 w-9 animate-spin
+                    rounded-full border-4 border-slate-200
+                    border-t-[#16324F]"
+                ></div>
+
+                <h3 class="font-semibold text-slate-900">
+                    Searching orders...
+                </h3>
+
+                <p class="mt-2 text-sm text-slate-500">
+                    Retrieving affected medication orders.
+                </p>
+            </section>
+
+            <!-- Error state -->
+            <section
+                v-else-if="errorMessage"
+                role="alert"
+                class="rounded-xl border border-red-200
+                bg-red-50 p-6"
+            >
+                <h3 class="font-semibold text-red-800">
+                    Search unsuccessful
+                </h3>
+
+                <p class="mt-2 text-sm text-red-700">
+                    {{ errorMessage }}
+                </p>
+            </section>
+
+            <!-- Initial state -->
+            <section
+                v-else-if="!hasSearched"
+                class="rounded-xl border border-dashed
+                border-slate-300 bg-white px-6 py-16 text-center"
+            >
+                <h3 class="text-lg font-semibold text-slate-900">
+                    Search medication orders
+                </h3>
+
+                <p class="mt-2 text-sm text-slate-500">
+                    Enter a lot number to identify affected orders.
+                </p>
+            </section>
+
+            <!-- Search results -->
+            <template v-else-if="pagination && appliedFilters">
+
+                <SearchSummary
+                    :pagination="pagination"
+                    :filters="appliedFilters"
+                />
+
+                <section
+                    class="overflow-hidden rounded-xl
+                    border border-slate-200 bg-white shadow-sm"
+                >
+                    <div
+                        class="flex flex-wrap items-center
+                        justify-between gap-3 px-5 py-5"
+                    >
+                        <div>
+                            <h3 class="text-lg font-semibold">
+                                Affected Orders
+                            </h3>
+
+                            <p class="mt-1 text-sm text-slate-500">
+                                Orders matching the selected medication lot.
+                            </p>
+                        </div>
+
+                        <span
+                            class="rounded-full bg-slate-100
+                            px-3 py-1 text-xs font-medium
+                            text-slate-600"
+                        >
+                            {{ pagination.total }} results
+                        </span>
+                    </div>
+
+                    <!-- Empty results -->
+                    <div
+                        v-if="orders.length === 0"
+                        class="border-t border-slate-100
+                        px-6 py-14 text-center"
+                    >
+                        <h4 class="font-semibold text-slate-900">
+                            No orders found
+                        </h4>
+
+                        <p class="mt-2 text-sm text-slate-500">
+                            Try another lot number or date range.
+                        </p>
+                    </div>
+
+                    <!-- Results table -->
+                    <template v-else>
+                        <OrdersTable :orders="orders" />
+
+                        <OrdersPagination
+                            :pagination="pagination"
+                            :loading="loading"
+                            @change="goToPage"
+                        />
+                    </template>
+                </section>
+            </template>
+        </main>
+    </div>
+</template>
