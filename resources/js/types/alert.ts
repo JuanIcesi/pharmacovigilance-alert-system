@@ -17,3 +17,47 @@ export interface SendAlertResponse {
     message: string;
     data: AlertResult;
 }
+
+export interface SendBulkAlertRequest {
+    order_ids: number[];
+    lot: string;
+}
+
+export type BulkAlertStatus =
+    | 'sent'
+    | 'skipped'
+    | 'unconfirmed'
+    | 'invalid_recipient'
+    | 'conflict';
+
+export type AlertPersistenceStatus =
+    | 'pending'
+    | 'sent'
+    | 'unconfirmed';
+
+export interface SkippedAlertOrder {
+    order_id: number;
+    status: AlertPersistenceStatus;
+}
+
+export interface BulkAlertCustomerResult {
+    customer_id: number;
+    customer_name: string;
+    recipient_email: string;
+    order_ids: number[];
+    skipped_orders: SkippedAlertOrder[];
+    status: BulkAlertStatus;
+}
+
+export interface BulkAlertSummary {
+    requested_orders: number;
+    affected_customers: number;
+    emails_sent: number;
+    orders_sent: number;
+    results: BulkAlertCustomerResult[];
+}
+
+export interface SendBulkAlertResponse {
+    message: string;
+    data: BulkAlertSummary;
+}

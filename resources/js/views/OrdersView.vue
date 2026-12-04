@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 
 import { useAuth } from '../composables/useAuth';
 import { useOrderSearch } from '../composables/useOrderSearch';
+import { useOrderSelection } from '../composables/useOrderSelection';
 
 import SearchFilters from '../components/orders/SearchFilters.vue';
 import SearchSummary from '../components/orders/SearchSummary.vue';
@@ -12,8 +13,14 @@ import OrdersPagination from '../components/orders/OrdersPagination.vue';
 import OrderDetailsModal from '../components/orders/OrderDetailsModal.vue';
 import CustomerDetailsModal from '../components/orders/CustomerDetailsModal.vue';
 import AlertConfirmationModal from '../components/orders/AlertConfirmationModal.vue';
+import BulkAlertToolbar from '../components/orders/BulkAlertToolbar.vue';
+import BulkAlertConfirmationModal from '../components/orders/BulkAlertConfirmationModal.vue';
 
-import type { OrderSearchResult } from '../types/order';
+import type { BulkAlertSummary } from '../types/alert';
+import type {
+    OrderSearchFilters,
+    OrderSearchResult,
+} from '../types/order';
 
 type SelectedDetail =
     | {
@@ -28,6 +35,11 @@ type SelectedDetail =
     | {
         kind: 'alert';
         order: OrderSearchResult;
+        lot: string;
+    }
+    | {
+        kind: 'bulk-alert';
+        orders: OrderSearchResult[];
         lot: string;
     };
 
@@ -47,6 +59,19 @@ const {
     goToPage,
     reset,
 } = useOrderSearch();
+
+const {
+    selectedOrders,
+    selectedOrderIds,
+    selectedCount,
+    selectedCustomerCount,
+    selectionError,
+    maximumSelection,
+    setOrderSelected,
+    setPageSelected,
+    removeOrders,
+    clearSelection,
+} = useOrderSelection();
 
 const logoutLoading = ref(false);
 const logoutError = ref('');
@@ -76,6 +101,33 @@ async function handleLogout(): Promise<void> {
     } finally {
         logoutLoading.value = false;
     }
+}
+
+async function handleSearch(
+    filters: OrderSearchFilters
+): Promise<void> {
+    clearSelection();
+
+    await search(filters);
+}
+
+function handleReset(): void {
+    clearSelection();
+    reset();
+}
+
+function handleOrderSelectionChange(
+    order: OrderSearchResult,
+    selected: boolean
+): void {
+    setOrderSelected(order, selected);
+}
+
+function handlePageSelectionChange(
+    pageOrders: OrderSearchResult[],
+    selected: boolean
+): void {
+    setPageSelected(pageOrders, selected);
 }
 
 function openOrderDetails(orderId: number): void {
@@ -109,6 +161,44 @@ function openAlertConfirmation(
         order,
         lot: appliedFilters.value.lot,
     };
+}
+
+function openBulkAlertConfirmation(): void {
+    if (
+        !appliedFilters.value
+        || selectedCount.value < 1
+        || selectedCount.value > maximumSelection
+    ) {
+        return;
+    }
+
+    selectedDetail.value = {
+        kind: 'bulk-alert',
+        orders: [...selectedOrders.value],
+        lot: appliedFilters.value.lot,
+    };
+}
+
+function handleBulkAlertCompleted(
+    summary: BulkAlertSummary
+): void {
+    const removableOrderIds = new Set<number>();
+
+    summary.results.forEach((customerResult) => {
+        if (customerResult.status === 'sent') {
+            customerResult.order_ids.forEach((orderId) => {
+                removableOrderIds.add(orderId);
+            });
+        }
+
+        customerResult.skipped_orders.forEach((skippedOrder) => {
+            if (skippedOrder.status === 'sent') {
+                removableOrderIds.add(skippedOrder.order_id);
+            }
+        });
+    });
+
+    removeOrders(Array.from(removableOrderIds));
 }
 
 function closeDetails(): void {
@@ -204,8 +294,8 @@ function handleDetailsUnauthorized(): void {
             <!-- Search form -->
             <SearchFilters
                 :loading="loading"
-                @search="search"
-                @reset="reset"
+                @search="handleSearch"
+                @reset="handleReset"
             />
 
             <!-- Loading state -->
@@ -296,6 +386,16 @@ function handleDetailsUnauthorized(): void {
                         </span>
                     </div>
 
+                    <BulkAlertToolbar
+                        :selected-count="selectedCount"
+                        :selected-customer-count="selectedCustomerCount"
+                        :maximum-selection="maximumSelection"
+                        :error-message="selectionError"
+                        :loading="loading"
+                        @clear="clearSelection"
+                        @alert="openBulkAlertConfirmation"
+                    />
+
                     <!-- Empty results -->
                     <div
                         v-if="orders.length === 0"
@@ -315,9 +415,14 @@ function handleDetailsUnauthorized(): void {
                     <template v-else>
                         <OrdersTable
                             :orders="orders"
+                            :selected-order-ids="selectedOrderIds"
                             @view-order="openOrderDetails"
                             @view-buyer="openCustomerDetails"
                             @alert-buyer="openAlertConfirmation"
+                            @selection-change="handleOrderSelectionChange"
+                            @page-selection-change="
+                                handlePageSelectionChange
+                            "
                         />
 
                         <OrdersPagination
@@ -354,6 +459,19 @@ function handleDetailsUnauthorized(): void {
             :affected-lot="selectedDetail.lot"
             @close="closeDetails"
             @unauthorized="handleDetailsUnauthorized"
+        />
+
+        <BulkAlertConfirmationModal
+            v-else-if="selectedDetail?.kind === 'bulk-alert'"
+            :key="
+                `bulk-alert-${selectedDetail.lot}`
+                + `-${selectedDetail.orders.length}`
+            "
+            :orders="selectedDetail.orders"
+            :affected-lot="selectedDetail.lot"
+            @close="closeDetails"
+            @unauthorized="handleDetailsUnauthorized"
+            @completed="handleBulkAlertCompleted"
         />
     </div>
 </template>
