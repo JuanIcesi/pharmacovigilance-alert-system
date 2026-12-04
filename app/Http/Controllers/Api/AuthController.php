@@ -28,11 +28,9 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
-        $user = Auth::guard('web')->user();
-
         return response()->json([
             'message' => 'Login successful.',
-            'user' => $user->only([
+            'user' => Auth::guard('web')->user()->only([
                 'id',
                 'name',
                 'username',
@@ -53,6 +51,12 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
+        if (! $request->hasSession()) {
+            return response()->json([
+                'message' => 'Session initialization required.',
+            ], 419);
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
