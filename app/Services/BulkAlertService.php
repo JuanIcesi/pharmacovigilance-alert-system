@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -43,7 +44,7 @@ class BulkAlertService
             ->with([
                 'customer',
 
-                'items' => function (Builder $query) use ($lot): void {
+                'items' => function (HasMany $query) use ($lot): void {
                     $query->whereHas(
                         'medication',
                         function (Builder $query) use ($lot): void {
