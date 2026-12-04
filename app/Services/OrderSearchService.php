@@ -4,12 +4,15 @@ namespace App\Services;
 
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 class OrderSearchService
 {
-    public function search(
-        array $filters
-    ): LengthAwarePaginator {
+    /**
+     * @param  array{lot: string, start_date: string, end_date: string, page?: int, per_page?: int}  $filters
+     */
+    public function query(array $filters): Builder
+    {
         $lot = $filters['lot'];
 
         return Order::query()
@@ -19,24 +22,33 @@ class OrderSearchService
             ])
             ->whereHas(
                 'items.medication',
-                function ($query) use ($lot) {
+                function (Builder $query) use ($lot): void {
                     $query->where('lot_number', $lot);
                 }
             )
             ->with([
                 'customer',
 
-                'items' => function ($query) use ($lot) {
+                'items' => function (Builder $query) use ($lot): void {
                     $query->whereHas(
                         'medication',
-                        function ($query) use ($lot) {
+                        function (Builder $query) use ($lot): void {
                             $query->where('lot_number', $lot);
                         }
                     )->with('medication');
                 },
             ])
             ->orderByDesc('purchase_date')
-            ->orderByDesc('id')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * @param  array{lot: string, start_date: string, end_date: string, page?: int, per_page?: int}  $filters
+     */
+    public function search(
+        array $filters
+    ): LengthAwarePaginator {
+        return $this->query($filters)
             ->paginate($filters['per_page'] ?? 10)
             ->withQueryString();
     }

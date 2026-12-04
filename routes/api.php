@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BulkAlertController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\OrderExportController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])
@@ -24,6 +25,11 @@ Route::middleware('auth:sanctum')->group(function () {
         '/orders',
         [OrderController::class, 'index']
     );
+
+    Route::get(
+        '/orders/export',
+        [OrderExportController::class, 'export']
+    )->middleware('throttle:10,1');
 
     Route::get(
         '/orders/{order}',

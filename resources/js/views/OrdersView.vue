@@ -15,6 +15,7 @@ import CustomerDetailsModal from '../components/orders/CustomerDetailsModal.vue'
 import AlertConfirmationModal from '../components/orders/AlertConfirmationModal.vue';
 import BulkAlertToolbar from '../components/orders/BulkAlertToolbar.vue';
 import BulkAlertConfirmationModal from '../components/orders/BulkAlertConfirmationModal.vue';
+import ExportCsvButton from '../components/orders/ExportCsvButton.vue';
 
 import type { BulkAlertSummary } from '../types/alert';
 import type {
@@ -377,13 +378,25 @@ function handleDetailsUnauthorized(): void {
                             </p>
                         </div>
 
-                        <span
-                            class="rounded-full bg-slate-100
-                            px-3 py-1 text-xs font-medium
-                            text-slate-600"
+                        <div
+                            class="flex flex-wrap items-start
+                            justify-end gap-3"
                         >
-                            {{ pagination.total }} results
-                        </span>
+                            <span
+                                class="rounded-full bg-slate-100
+                                px-3 py-1 text-xs font-medium
+                                text-slate-600"
+                            >
+                                {{ pagination.total }} results
+                            </span>
+
+                            <ExportCsvButton
+                                :applied-filters="appliedFilters"
+                                :total-results="pagination.total"
+                                :search-loading="loading"
+                                @unauthorized="handleDetailsUnauthorized"
+                            />
+                        </div>
                     </div>
 
                     <BulkAlertToolbar
