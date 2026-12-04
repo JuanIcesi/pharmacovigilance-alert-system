@@ -10,7 +10,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class OrderSearchService
 {
     /**
+     * Build the shared query for medication lot searches and CSV exports.
+     *
+     * Use relationship filtering to return each matching order only once.
+     * Eager load the customer and affected items to avoid unnecessary queries
+     * and exclude medications that do not belong to the requested lot.
+     *
+     * Apply deterministic ordering to keep paginated results consistent.
+     *
      * @param  array{lot: string, start_date: string, end_date: string, page?: int, per_page?: int}  $filters
+     * @return Builder<Order>
      */
     public function query(array $filters): Builder
     {
@@ -44,7 +53,11 @@ class OrderSearchService
     }
 
     /**
+     * Return paginated search results while preserving the applied filters
+     * in the generated pagination links.
+     *
      * @param  array{lot: string, start_date: string, end_date: string, page?: int, per_page?: int}  $filters
+     * @return LengthAwarePaginator<int, Order>
      */
     public function search(
         array $filters

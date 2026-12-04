@@ -12,6 +12,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderExportService
 {
+    // Limit the number of orders loaded into memory during each export batch.
     private const CHUNK_SIZE = 250;
 
     /**
@@ -37,6 +38,14 @@ class OrderExportService
     ) {}
 
     /**
+     * Stream all matching order items as a CSV download.
+     *
+     * Reuse the search query to keep filtering consistent with the orders
+     * displayed in the interface, independently of pagination.
+     *
+     * Exporting in chunks reduces memory usage but does not provide a
+     * globally consistent snapshot during concurrent database changes.
+     *
      * @param  array{lot: string, start_date: string, end_date: string}  $filters
      */
     public function download(array $filters): StreamedResponse
@@ -58,6 +67,7 @@ class OrderExportService
                 }
 
                 try {
+                    // Include a UTF-8 BOM to improve compatibility with spreadsheet applications.
                     if (fwrite($output, "\xEF\xBB\xBF") === false) {
                         throw new RuntimeException(
                             'Unable to write the CSV byte order mark.'
@@ -74,6 +84,7 @@ class OrderExportService
                                 $filters,
                                 $output
                             ): void {
+                                // Fetch alert records for the entire batch to avoid per-order queries.
                                 $alerts = Alert::query()
                                     ->whereIn(
                                         'order_id',
@@ -169,6 +180,14 @@ class OrderExportService
         }
     }
 
+    /**
+     * Mitigate CSV formula injection by prefixing potentially executable values.
+     *
+     * Quoting CSV fields alone does not prevent spreadsheet applications from
+     * interpreting cell contents as formulas. This transformation preserves the
+     * original database value but cannot guarantee safety in every spreadsheet
+     * application.
+     */
     private function neutralizeCsvFormula(?string $value): string
     {
         if ($value === null || $value === '') {
@@ -187,6 +206,10 @@ class OrderExportService
         return $value;
     }
 
+    /**
+     * Convert the medication lot into a safe filename component using a
+     * restricted ASCII character set and a fallback for empty results.
+     */
     private function safeFilenameLot(string $lot): string
     {
         $asciiLot = Str::ascii($lot);

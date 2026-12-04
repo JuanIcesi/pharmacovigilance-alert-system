@@ -8,12 +8,21 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use RuntimeException;
 use Throwable;
 
+/**
+ * Base class for Laravel integration tests.
+ *
+ * Enforce an isolated MySQL testing environment before database lifecycle
+ * operations can run. Fail closed when the connection, configuration,
+ * identity or privileges cannot be verified.
+ */
 abstract class TestCase extends BaseTestCase
 {
     private const TEST_DATABASE = 'pharmacovigilance_test';
 
     private const TEST_DATABASE_USER = 'pharmacovigilance_test_user';
 
+    // With partial_revokes disabled, the escaped underscore identifies a
+    // literal schema name rather than a MySQL database wildcard.
     private const TEST_DATABASE_GRANT_TARGET = '`pharmacovigilance\\_test`.*';
 
     private const TEST_DATABASE_GRANTEE = '`pharmacovigilance_test_user`@`%`';
@@ -23,7 +32,7 @@ abstract class TestCase extends BaseTestCase
     public function createApplication(): Application
     {
         $application = parent::createApplication();
-
+        // Verify isolation before RefreshDatabase can migrate or reset the schema.
         $this->guardTestingEnvironment($application);
 
         return $application;
@@ -136,7 +145,15 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
+     * Validate the MySQL account privileges against the expected testing scope.
+     *
+     * Require global USAGE and sufficient privileges on the literal testing
+     * schema. Reject unexpected grants, administrative access and ambiguous
+     * schema targets before allowing database tests to proceed.
+     *
      * @param  array<int, string>  $grants
+     *
+     * @throws RuntimeException If the grant configuration is unsafe or incomplete.
      */
     public static function validateDatabaseGrants(array $grants): void
     {

@@ -17,6 +17,12 @@ use Throwable;
 
 class AlertService
 {
+    /**
+     * Send a medication safety notification for a specific order and lot.
+     *
+     * Reserve an audit record before attempting email delivery to prevent
+     * duplicate notifications across individual and bulk alert operations.
+     */
     public function send(
         int $orderId,
         string $lot,
@@ -71,6 +77,8 @@ class AlertService
             ->values()
             ->all();
 
+        // Reserve the alert before sending the email.
+        // The database unique constraint prevents duplicate order-lot alerts.
         try {
             $alert = Alert::create([
                 'user_id' => $userId,
@@ -104,7 +112,8 @@ class AlertService
             }
         } catch (Throwable $exception) {
             report($exception);
-
+            // Delivery may have occurred even when confirmation is unavailable.
+            // Preserve the audit record and require manual review instead of retrying.
             $alert->update([
                 'status' => Alert::STATUS_UNCONFIRMED,
             ]);
@@ -115,7 +124,7 @@ class AlertService
                 .'Manual review is required.'
             );
         }
-
+        // A confirmed transport response does not guarantee inbox delivery.
         $alert->update([
             'status' => Alert::STATUS_SENT,
             'sent_at' => now(),
