@@ -4,11 +4,16 @@ import type { OrderSearchResult } from '../../types/order';
 defineProps<{
     orders: OrderSearchResult[];
 }>();
+
+const emit = defineEmits<{
+    (event: 'view-order', orderId: number): void;
+    (event: 'view-buyer', customerId: number): void;
+}>();
 </script>
 
 <template>
     <div class="overflow-x-auto">
-        <table class="w-full min-w-[850px] text-left text-sm">
+        <table class="w-full min-w-[1100px] text-left text-sm">
             <thead class="border-y border-slate-200 bg-slate-50">
                 <tr>
                     <th
@@ -44,6 +49,13 @@ defineProps<{
                         class="px-5 py-4 font-semibold text-slate-600"
                     >
                         Affected medications
+                    </th>
+
+                    <th
+                        scope="col"
+                        class="px-5 py-4 font-semibold text-slate-600"
+                    >
+                        Actions
                     </th>
                 </tr>
             </thead>
@@ -100,6 +112,32 @@ defineProps<{
                                     · Qty: {{ medication.quantity }}
                                 </p>
                             </div>
+                        </div>
+                    </td>
+
+                    <td class="px-5 py-4">
+                        <div class="flex flex-col gap-2">
+                            <button
+                                type="button"
+                                class="rounded-lg border border-[#16324F]
+                                px-3 py-2 text-sm font-semibold
+                                text-[#16324F] transition-colors
+                                hover:bg-[#16324F] hover:text-white"
+                                @click="emit('view-order', order.id)"
+                            >
+                                View Order
+                            </button>
+
+                            <button
+                                type="button"
+                                class="rounded-lg border border-[#16324F]
+                                px-3 py-2 text-sm font-semibold
+                                text-[#16324F] transition-colors
+                                hover:bg-[#16324F] hover:text-white"
+                                @click="emit('view-buyer', order.customer.id)"
+                            >
+                                View Buyer
+                            </button>
                         </div>
                     </td>
                 </tr>

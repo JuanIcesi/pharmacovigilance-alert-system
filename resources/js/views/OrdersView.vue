@@ -9,6 +9,19 @@ import SearchFilters from '../components/orders/SearchFilters.vue';
 import SearchSummary from '../components/orders/SearchSummary.vue';
 import OrdersTable from '../components/orders/OrdersTable.vue';
 import OrdersPagination from '../components/orders/OrdersPagination.vue';
+import OrderDetailsModal from '../components/orders/OrderDetailsModal.vue';
+import CustomerDetailsModal from '../components/orders/CustomerDetailsModal.vue';
+
+type SelectedDetail =
+    | {
+        kind: 'order';
+        id: number;
+        lot: string;
+    }
+    | {
+        kind: 'customer';
+        id: number;
+    };
 
 const router = useRouter();
 
@@ -29,6 +42,7 @@ const {
 
 const logoutLoading = ref(false);
 const logoutError = ref('');
+const selectedDetail = ref<SelectedDetail | null>(null);
 
 watch(errorStatus, (status) => {
     if (status === 401) {
@@ -54,6 +68,35 @@ async function handleLogout(): Promise<void> {
     } finally {
         logoutLoading.value = false;
     }
+}
+
+function openOrderDetails(orderId: number): void {
+    if (!appliedFilters.value) {
+        return;
+    }
+
+    selectedDetail.value = {
+        kind: 'order',
+        id: orderId,
+        lot: appliedFilters.value.lot,
+    };
+}
+
+function openCustomerDetails(customerId: number): void {
+    selectedDetail.value = {
+        kind: 'customer',
+        id: customerId,
+    };
+}
+
+function closeDetails(): void {
+    selectedDetail.value = null;
+}
+
+function handleDetailsUnauthorized(): void {
+    closeDetails();
+
+    void router.replace({ name: 'login' });
 }
 </script>
 
@@ -248,7 +291,11 @@ async function handleLogout(): Promise<void> {
 
                     <!-- Results table -->
                     <template v-else>
-                        <OrdersTable :orders="orders" />
+                        <OrdersTable
+                            :orders="orders"
+                            @view-order="openOrderDetails"
+                            @view-buyer="openCustomerDetails"
+                        />
 
                         <OrdersPagination
                             :pagination="pagination"
@@ -259,5 +306,22 @@ async function handleLogout(): Promise<void> {
                 </section>
             </template>
         </main>
+
+        <OrderDetailsModal
+            v-if="selectedDetail?.kind === 'order'"
+            :key="`order-${selectedDetail.id}`"
+            :order-id="selectedDetail.id"
+            :affected-lot="selectedDetail.lot"
+            @close="closeDetails"
+            @unauthorized="handleDetailsUnauthorized"
+        />
+
+        <CustomerDetailsModal
+            v-else-if="selectedDetail?.kind === 'customer'"
+            :key="`customer-${selectedDetail.id}`"
+            :customer-id="selectedDetail.id"
+            @close="closeDetails"
+            @unauthorized="handleDetailsUnauthorized"
+        />
     </div>
 </template>
