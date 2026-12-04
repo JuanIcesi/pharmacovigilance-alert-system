@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Mail\MedicationSafetyAlert;
 use App\Models\Alert;
 use App\Models\Order;
+use App\Models\OrderItem;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -23,10 +26,10 @@ class AlertService
             ->with([
                 'customer',
 
-                'items' => function ($query) use ($lot) {
+                'items' => function (HasMany $query) use ($lot): void {
                     $query->whereHas(
                         'medication',
-                        function ($query) use ($lot) {
+                        function (Builder $query) use ($lot): void {
                             $query->where('lot_number', $lot);
                         }
                     )->with('medication');
@@ -56,8 +59,9 @@ class AlertService
             ]);
         }
 
+        /** @var list<array{name: string, lot_number: string, quantity: int}> $medications */
         $medications = $order->items
-            ->map(function ($item) {
+            ->map(static function (OrderItem $item): array {
                 return [
                     'name' => $item->medication->name,
                     'lot_number' => $item->medication->lot_number,

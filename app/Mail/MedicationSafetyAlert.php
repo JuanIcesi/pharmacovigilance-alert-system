@@ -12,6 +12,9 @@ class MedicationSafetyAlert extends Mailable
 {
     use Queueable, SerializesModels;
 
+    /**
+     * @param  list<array{name: string, lot_number: string, quantity: int}>  $medications
+     */
     public function __construct(
         public string $customerName,
         public int $orderId,

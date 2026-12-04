@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\OrderItem;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,7 +20,7 @@ class OrderDetailResource extends JsonResource
                 $this->customer
             ),
 
-            'items' => $this->items->map(function ($item) {
+            'items' => $this->items->map(static function (OrderItem $item): array {
                 return [
                     'id' => $item->id,
 

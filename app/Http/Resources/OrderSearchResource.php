@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\OrderItem;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,7 +24,7 @@ class OrderSearchResource extends JsonResource
             ],
 
             'affected_medications' => $this->items
-                ->map(function ($item) {
+                ->map(static function (OrderItem $item): array {
                     return [
                         'id' => $item->medication->id,
                         'name' => $item->medication->name,
