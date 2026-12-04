@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OrderSearchService
 {
@@ -29,7 +30,7 @@ class OrderSearchService
             ->with([
                 'customer',
 
-                'items' => function (Builder $query) use ($lot): void {
+                'items' => function (HasMany $query) use ($lot): void {
                     $query->whereHas(
                         'medication',
                         function (Builder $query) use ($lot): void {
