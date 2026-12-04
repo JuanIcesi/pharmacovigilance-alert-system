@@ -11,6 +11,9 @@ import OrdersTable from '../components/orders/OrdersTable.vue';
 import OrdersPagination from '../components/orders/OrdersPagination.vue';
 import OrderDetailsModal from '../components/orders/OrderDetailsModal.vue';
 import CustomerDetailsModal from '../components/orders/CustomerDetailsModal.vue';
+import AlertConfirmationModal from '../components/orders/AlertConfirmationModal.vue';
+
+import type { OrderSearchResult } from '../types/order';
 
 type SelectedDetail =
     | {
@@ -21,6 +24,11 @@ type SelectedDetail =
     | {
         kind: 'customer';
         id: number;
+    }
+    | {
+        kind: 'alert';
+        order: OrderSearchResult;
+        lot: string;
     };
 
 const router = useRouter();
@@ -86,6 +94,20 @@ function openCustomerDetails(customerId: number): void {
     selectedDetail.value = {
         kind: 'customer',
         id: customerId,
+    };
+}
+
+function openAlertConfirmation(
+    order: OrderSearchResult
+): void {
+    if (!appliedFilters.value) {
+        return;
+    }
+
+    selectedDetail.value = {
+        kind: 'alert',
+        order,
+        lot: appliedFilters.value.lot,
     };
 }
 
@@ -295,6 +317,7 @@ function handleDetailsUnauthorized(): void {
                             :orders="orders"
                             @view-order="openOrderDetails"
                             @view-buyer="openCustomerDetails"
+                            @alert-buyer="openAlertConfirmation"
                         />
 
                         <OrdersPagination
@@ -320,6 +343,15 @@ function handleDetailsUnauthorized(): void {
             v-else-if="selectedDetail?.kind === 'customer'"
             :key="`customer-${selectedDetail.id}`"
             :customer-id="selectedDetail.id"
+            @close="closeDetails"
+            @unauthorized="handleDetailsUnauthorized"
+        />
+
+        <AlertConfirmationModal
+            v-else-if="selectedDetail?.kind === 'alert'"
+            :key="`alert-${selectedDetail.order.id}`"
+            :order="selectedDetail.order"
+            :affected-lot="selectedDetail.lot"
             @close="closeDetails"
             @unauthorized="handleDetailsUnauthorized"
         />

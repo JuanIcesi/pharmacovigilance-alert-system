@@ -10,6 +10,7 @@ const emit = defineEmits<{
     (event: 'view-buyer', customerId: number): void;
     (event: 'alert-buyer', order: OrderSearchResult): void;
 }>();
+</script>
 
 <template>
     <div class="overflow-x-auto">
@@ -137,6 +138,17 @@ const emit = defineEmits<{
                                 @click="emit('view-buyer', order.customer.id)"
                             >
                                 View Buyer
+                            </button>
+
+                            <button
+                                type="button"
+                                class="whitespace-nowrap rounded-lg
+                                bg-[#16324F] px-3 py-2 text-xs
+                                font-medium text-white
+                                hover:bg-[#244B70]"
+                                @click="emit('alert-buyer', order)"
+                            >
+                                Alert Buyer
                             </button>
                         </div>
                     </td>
