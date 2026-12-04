@@ -8,8 +8,8 @@ defineProps<{
 const emit = defineEmits<{
     (event: 'view-order', orderId: number): void;
     (event: 'view-buyer', customerId: number): void;
+    (event: 'alert-buyer', order: OrderSearchResult): void;
 }>();
-</script>
 
 <template>
     <div class="overflow-x-auto">
