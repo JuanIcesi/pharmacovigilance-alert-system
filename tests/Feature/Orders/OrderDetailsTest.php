@@ -96,16 +96,77 @@ class OrderDetailsTest extends TestCase
         $otherMedication = $this->createMedication('Other Medicine', 'OTHER-LOT');
         $requestedOrder = $this->createOrder($requestedCustomer, '2026-06-10', [[$requestedMedication, 2]]);
         $otherOrder = $this->createOrder($otherCustomer, '2026-06-11', [[$otherMedication, 9]]);
+        $requestedItem = $requestedOrder->items()->sole();
+        $otherItem = $otherOrder->items()->sole();
 
         $response = $this->getOrder($requestedOrder->id);
+        $responseItems = collect($response->json('data.items'));
+        $responseItemIds = $responseItems->pluck('id')->all();
+        $responseMedicationIds = $responseItems->pluck('medication.id')->all();
 
         $response
             ->assertOk()
+            ->assertJsonPath('data.id', $requestedOrder->id)
             ->assertJsonPath('data.customer.id', $requestedCustomer->id)
-            ->assertJsonCount(1, 'data.items')
-            ->assertJsonMissing(['id' => $otherOrder->id])
-            ->assertJsonMissing(['id' => $otherCustomer->id])
-            ->assertJsonMissing(['id' => $otherMedication->id]);
+            ->assertJsonCount(1, 'data.items');
+        $this->assertSame([$requestedItem->id], $responseItemIds);
+        $this->assertSame([$requestedMedication->id], $responseMedicationIds);
+        $this->assertNotContains($otherItem->id, $responseItemIds);
+        $this->assertNotContains($otherMedication->id, $responseMedicationIds);
+    }
+
+    public function test_order_details_allow_matching_identifiers_from_different_tables(): void
+    {
+        $this->authenticate();
+        $requestedCustomer = $this->createCustomer('Collision Customer', 'collision@example.test');
+        $otherCustomer = $this->createCustomer('Unrelated Customer', 'unrelated@example.test');
+        $requestedMedication = $this->createMedication('Collision Medicine', '951357');
+        $otherMedication = $this->createMedication('Unrelated Medicine', 'OTHER-LOT');
+        $requestedOrder = $this->createOrder($requestedCustomer, '2026-06-10', [[$requestedMedication, 2]]);
+        $collidingItem = $requestedOrder->items()->sole();
+        $otherOrder = Order::query()->create([
+            'customer_id' => $otherCustomer->id,
+            'purchase_date' => '2026-06-11',
+        ]);
+
+        while ($otherOrder->id < $collidingItem->id) {
+            $otherOrder = Order::query()->create([
+                'customer_id' => $otherCustomer->id,
+                'purchase_date' => '2026-06-11',
+            ]);
+        }
+
+        while ($collidingItem->id < $otherOrder->id) {
+            $collidingItem = OrderItem::query()->create([
+                'order_id' => $requestedOrder->id,
+                'medication_id' => $requestedMedication->id,
+                'quantity' => 1,
+            ]);
+        }
+
+        $otherItem = OrderItem::query()->create([
+            'order_id' => $otherOrder->id,
+            'medication_id' => $otherMedication->id,
+            'quantity' => 9,
+        ]);
+        $expectedItemIds = $requestedOrder->items()->orderBy('id')->pluck('id')->all();
+
+        $this->assertSame($otherOrder->id, $collidingItem->id);
+
+        $response = $this->getOrder($requestedOrder->id);
+        $responseItems = collect($response->json('data.items'));
+        $responseItemIds = $responseItems->pluck('id')->sort()->values()->all();
+        $responseMedicationIds = $responseItems->pluck('medication.id')->unique()->values()->all();
+
+        $response
+            ->assertOk()
+            ->assertJsonPath('data.id', $requestedOrder->id)
+            ->assertJsonPath('data.customer.id', $requestedCustomer->id)
+            ->assertJsonCount(count($expectedItemIds), 'data.items');
+        $this->assertSame($expectedItemIds, $responseItemIds);
+        $this->assertSame([$requestedMedication->id], $responseMedicationIds);
+        $this->assertNotContains($otherItem->id, $responseItemIds);
+        $this->assertNotContains($otherMedication->id, $responseMedicationIds);
     }
 
     public function test_missing_order_returns_404_json_without_private_data(): void
