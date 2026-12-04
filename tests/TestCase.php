@@ -14,6 +14,12 @@ abstract class TestCase extends BaseTestCase
 
     private const TEST_DATABASE_USER = 'pharmacovigilance_test_user';
 
+    private const TEST_DATABASE_GRANT_TARGET = '`pharmacovigilance\\_test`.*';
+
+    private const TEST_DATABASE_GRANTEE = '`pharmacovigilance_test_user`@`%`';
+
+    private const GLOBAL_USAGE_GRANT = 'GRANT USAGE ON *.* TO `pharmacovigilance_test_user`@`%`';
+
     public function createApplication(): Application
     {
         $application = parent::createApplication();
@@ -75,7 +81,8 @@ abstract class TestCase extends BaseTestCase
             /** @var Connection $connection */
             $connection = $application['db']->connection('mysql');
             $identity = (array) $connection->selectOne(
-                'SELECT DATABASE() AS database_name, CURRENT_USER() AS authenticated_user',
+                'SELECT DATABASE() AS database_name, CURRENT_USER() AS authenticated_user, '
+                .'@@GLOBAL.partial_revokes AS partial_revokes',
             );
             $grants = $connection->select('SHOW GRANTS');
         } catch (Throwable $exception) {
@@ -99,6 +106,12 @@ abstract class TestCase extends BaseTestCase
             throw new RuntimeException('Testing is blocked because MySQL authenticated an unexpected user.');
         }
 
+        if ((int) ($identity['partial_revokes'] ?? -1) !== 0) {
+            throw new RuntimeException(
+                'Testing is blocked because MySQL partial_revokes is incompatible with the expected grant format.',
+            );
+        }
+
         $this->guardDatabaseGrants($grants);
     }
 
@@ -107,40 +120,78 @@ abstract class TestCase extends BaseTestCase
      */
     private function guardDatabaseGrants(array $grantRows): void
     {
-        $schemaPrivileges = [];
+        $grants = [];
 
         foreach ($grantRows as $grantRow) {
-            $grant = (string) array_values((array) $grantRow)[0];
+            $values = array_values((array) $grantRow);
 
+            if (count($values) !== 1 || ! is_string($values[0]) || $values[0] === '') {
+                throw new RuntimeException('Testing is blocked because a MySQL grant row is malformed.');
+            }
+
+            $grants[] = $values[0];
+        }
+
+        self::validateDatabaseGrants($grants);
+    }
+
+    /**
+     * @param  array<int, string>  $grants
+     */
+    public static function validateDatabaseGrants(array $grants): void
+    {
+        $hasGlobalUsageGrant = false;
+        $hasTestingSchemaGrant = false;
+        $schemaPrivileges = [];
+        $schemaGrantPattern = sprintf(
+            '/^GRANT (.+) ON %s TO %s$/',
+            preg_quote(self::TEST_DATABASE_GRANT_TARGET, '/'),
+            preg_quote(self::TEST_DATABASE_GRANTEE, '/'),
+        );
+
+        foreach ($grants as $grant) {
             if (str_contains(strtoupper($grant), 'WITH GRANT OPTION')) {
                 throw new RuntimeException('Testing is blocked because the MySQL user can grant privileges.');
             }
 
-            if (preg_match('/\sON\s+(.+?)\s+TO\s/i', $grant, $targetMatches) !== 1) {
-                throw new RuntimeException('Testing is blocked because an unexpected MySQL grant was detected.');
-            }
-
-            $target = str_replace(['`', '\\_', '\\%'], ['', '_', '%'], trim($targetMatches[1]));
-
-            if ($target === '*.*') {
-                if (preg_match('/^GRANT\s+USAGE\s+ON\s+\*\.\*\s+TO\s/i', $grant) !== 1) {
-                    throw new RuntimeException('Testing is blocked because the MySQL user has global privileges.');
+            if ($grant === self::GLOBAL_USAGE_GRANT) {
+                if ($hasGlobalUsageGrant) {
+                    throw new RuntimeException(
+                        'Testing is blocked because duplicate global USAGE grants are ambiguous.',
+                    );
                 }
+
+                $hasGlobalUsageGrant = true;
 
                 continue;
             }
 
-            if ($target !== self::TEST_DATABASE.'.*') {
-                throw new RuntimeException('Testing is blocked because the MySQL user can access an unexpected schema.');
+            if (preg_match('/^GRANT .+ ON \*\.\* TO .+$/', $grant) === 1) {
+                throw new RuntimeException('Testing is blocked because the MySQL user has global privileges.');
             }
 
-            if (preg_match('/^GRANT\s+(.+?)\s+ON\s+/i', $grant, $privilegeMatches) !== 1) {
-                throw new RuntimeException('Testing is blocked because the MySQL schema privileges could not be verified.');
+            if (preg_match($schemaGrantPattern, $grant, $privilegeMatches) !== 1) {
+                throw new RuntimeException(
+                    'Testing is blocked because an unexpected or ambiguous MySQL grant was detected.',
+                );
             }
 
+            $hasTestingSchemaGrant = true;
             $schemaPrivileges = array_merge(
                 $schemaPrivileges,
                 array_map('trim', explode(',', strtoupper($privilegeMatches[1]))),
+            );
+        }
+
+        if (! $hasGlobalUsageGrant) {
+            throw new RuntimeException(
+                'Testing is blocked because the expected global USAGE grant is missing.',
+            );
+        }
+
+        if (! $hasTestingSchemaGrant) {
+            throw new RuntimeException(
+                'Testing is blocked because the MySQL user lacks privileges on the isolated database.',
             );
         }
 
